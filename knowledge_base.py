@@ -127,7 +127,7 @@ class KnowledgeBase:
             if w.endswith("ies"):
                 return w[:-3] + "y"
             if w.endswith("ves"):
-                return w[:-1]
+                return w[:-3] + "f"
             if w.endswith("es") and not w.endswith("ss"):
                 return w[:-2]
             if w.endswith("s") and not w.endswith("ss"):
@@ -178,4 +178,5 @@ class KnowledgeBase:
 
         ``"organic_chemistry"`` → ``"Organic Chemistry"``
         """
-        return stem.replace("_", " ").replace("-", " ").strip().title()
+        cleaned = stem.replace("_", " ").replace("-", " ").strip().title()
+        return re.sub(r"\s+", " ", cleaned)

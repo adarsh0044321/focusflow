@@ -166,17 +166,18 @@ class HistoryManager:
             count = len(self._entries)
             self._backup()
             self._entries.clear()
-            self._save()
+            self._save(skip_backup=True)
         logger.info("History cleared  (removed %d entries)", count)
 
     # ------------------------------------------------------------------
     # Persistence helpers
     # ------------------------------------------------------------------
 
-    def _save(self) -> None:
+    def _save(self, skip_backup: bool = False) -> None:
         """Write ``_entries`` to JSON, creating a backup first."""
         with self._lock:
-            self._backup()
+            if not skip_backup:
+                self._backup()
             try:
                 self.history_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -200,7 +201,7 @@ class HistoryManager:
             try:
                 shutil.copy2(str(self.history_path), str(self.backup_path))
                 logger.debug("History backup created  %s", self.backup_path)
-            except OSError as exc:
+            except Exception as exc:
                 logger.warning("Failed to create history backup: %s", exc)
 
     def _load(self) -> None:

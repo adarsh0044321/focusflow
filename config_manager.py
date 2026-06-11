@@ -73,6 +73,9 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
+_MISSING = object()
+
+
 class ConfigManager:
     """Manages application settings with JSON persistence.
 
@@ -129,16 +132,16 @@ class ConfigManager:
     # Core CRUD
     # ------------------------------------------------------------------
 
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(self, key: str, default: Any = _MISSING) -> Any:
         """Return the value for *key*, falling back to *default*.
 
-        If *default* is ``None`` and the key exists in ``DEFAULTS``, the
+        If *default* is not provided and the key exists in ``DEFAULTS``, the
         global default is returned instead.
         """
         with self._lock:
             if key in self._settings:
                 return self._settings[key]
-            if default is not None:
+            if default is not _MISSING:
                 return default
             return DEFAULTS.get(key)
 
@@ -262,6 +265,10 @@ class ConfigManager:
         if not key or not isinstance(key, str):
             logger.warning("Attempted to add empty or invalid API key")
             return
+        key = key.strip()
+        if not key:
+            logger.warning("Attempted to add empty API key after stripping")
+            return
         with self._lock:
             keys = self.get_api_keys()
             if key not in keys:
@@ -308,11 +315,12 @@ class ConfigManager:
             if not keys:
                 logger.warning("No API keys configured")
                 return None
-            key = keys[self._api_key_index % len(keys)]
-            self._api_key_index = (self._api_key_index + 1) % len(keys)
+            current_index = self._api_key_index % len(keys)
+            key = keys[current_index]
+            self._api_key_index = (current_index + 1) % len(keys)
             logger.debug(
                 "API key rotated  index=%d/%d",
-                self._api_key_index,
+                current_index,
                 len(keys),
             )
             return key
