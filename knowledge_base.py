@@ -132,9 +132,9 @@ class KnowledgeBase:
                 return w[:-2]
             if w.endswith("s") and not w.endswith("ss"):
                 return w[:-1]
-            if w.endswith("ing"):
+            if w.endswith("ing") and len(w) > 6:
                 return w[:-3]
-            if w.endswith("ed"):
+            if w.endswith("ed") and len(w) > 5:
                 return w[:-2]
         return w
 

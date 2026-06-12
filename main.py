@@ -172,7 +172,6 @@ class FocusFlowApp:
             self.config.set("first_run", False)
  
         # ── Clipboard Monitor ────────────────────────────────────────
-        self._last_clipboard_text = ""
         try:
             self._last_clipboard_text = self.root.clipboard_get().strip()
         except Exception:
@@ -591,8 +590,14 @@ class FocusFlowApp:
             if val:
                 # Remove surrounding markdown symbols like bold asterisks if present
                 val = val.replace("**", "").replace("`", "").strip()
-                self.root.clipboard_clear()
-                self.root.clipboard_append(val)
+                # Schedule clipboard ops on the main thread (Tkinter is not thread-safe)
+                def _copy():
+                    try:
+                        self.root.clipboard_clear()
+                        self.root.clipboard_append(val)
+                    except Exception:
+                        pass
+                self.root.after(0, _copy)
                 self._log_safe(f"[System] Auto-copied '{val}' to clipboard!")
 
     def _on_manual_question(self) -> None:
@@ -615,7 +620,8 @@ class FocusFlowApp:
             logger.warning("[Solve] Skip manual question — solver already busy")
             self.pipeline.log("[Solve] Skip manual question — solver already busy")
             return
-        self.pipeline.log(f"\n--- Manual Question ---\n{question[:100]}...")
+        preview = question[:100] + ("..." if len(question) > 100 else "")
+        self.pipeline.log(f"\n--- Manual Question ---\n{preview}")
         self.answer.set_system_message("[System] Processing manual question...")
 
         def _solve():
@@ -663,11 +669,13 @@ class FocusFlowApp:
         self._hide_panels()
 
         def on_selected(x, y, w, h):
-            self.config.set("region_x", x)
-            self.config.set("region_y", y)
-            self.config.set("region_w", w)
-            self.config.set("region_h", h)
-            self.config.set("capture_mode", "region")
+            self.config.batch_update({
+                "region_x": x,
+                "region_y": y,
+                "region_w": w,
+                "region_h": h,
+                "capture_mode": "region",
+            })
             self.controls.update_region_display(w, h)
             self.pipeline.log(f"[Region] Set to ({x}, {y}) {w}x{h}")
             # Show panels again
@@ -680,13 +688,16 @@ class FocusFlowApp:
 
     def _on_settings(self) -> None:
         """Open settings dialog."""
-        if self._settings_dialog is not None and self._settings_dialog.winfo_exists():
-            try:
-                self._settings_dialog.lift()
-                self._settings_dialog.focus_force()
-            except Exception:
-                pass
-            return
+        if self._settings_dialog is not None:
+            if self._settings_dialog.winfo_exists():
+                try:
+                    self._settings_dialog.lift()
+                    self._settings_dialog.focus_force()
+                except Exception:
+                    pass
+                return
+            else:
+                self._settings_dialog = None
 
         try:
             self._settings_dialog = SettingsDialog(
@@ -705,14 +716,17 @@ class FocusFlowApp:
 
     def _on_history(self) -> None:
         """Open history viewer dialog."""
-        if self._history_dialog is not None and self._history_dialog.winfo_exists():
-            try:
-                self._history_dialog.lift()
-                self._history_dialog.focus_force()
-                self._history_dialog.reload_history()
-            except Exception:
-                pass
-            return
+        if self._history_dialog is not None:
+            if self._history_dialog.winfo_exists():
+                try:
+                    self._history_dialog.lift()
+                    self._history_dialog.focus_force()
+                    self._history_dialog.reload_history()
+                except Exception:
+                    pass
+                return
+            else:
+                self._history_dialog = None
 
         try:
             from ui.history_viewer import HistoryViewerDialog
@@ -828,7 +842,8 @@ class FocusFlowApp:
             self.pipeline.log("[Chat] Skip follow-up — solver busy")
             return
             
-        self.pipeline.log(f"\n--- Chat Follow-up ---\n> {text[:80]}...")
+        preview = text[:80] + ("..." if len(text) > 80 else "")
+        self.pipeline.log(f"\n--- Chat Follow-up ---\n> {preview}")
         self.answer.set_system_message("[System] Thinking...")
         self.answer.append_chat_message(text, is_user=True)
         
