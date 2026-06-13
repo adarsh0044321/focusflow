@@ -193,12 +193,17 @@ class FocusFlowApp:
         panel_w = 420
         panel_h = 500
 
+        # Center all 3 panels horizontally and vertically
+        total_width = 3 * panel_w + 20
+        start_x = max(10, (screen_w - total_width) // 2)
+        start_y = max(10, (screen_h - panel_h) // 2)
+
         # Pipeline panel (left)
         self.pipeline_win = tk.Toplevel(self.root)
         self.pipeline_win.overrideredirect(True)
         self.pipeline_win.attributes("-topmost", True)
         self.pipeline_win.configure(bg="#1a1a2e")
-        self.pipeline_win.geometry(f"{panel_w}x{panel_h}+10+50")
+        self.pipeline_win.geometry(f"{panel_w}x{panel_h}+{start_x}+{start_y}")
         opacity = self.config.get("opacity", 240)
         self.pipeline_win.attributes("-alpha", opacity / 255.0)
         self.pipeline = PipelinePanel(self.pipeline_win)
@@ -206,7 +211,7 @@ class FocusFlowApp:
 
         # Control panel (center)
         self.controls = ControlPanel(self.root, self.config, run_mode=self.run_mode)
-        self.controls.geometry(f"{panel_w}x{panel_h}+{10 + panel_w + 10}+50")
+        self.controls.geometry(f"{panel_w}x{panel_h}+{start_x + panel_w + 10}+{start_y}")
         self.controls.attributes("-alpha", opacity / 255.0)
 
         # Answer panel (right)
@@ -215,7 +220,7 @@ class FocusFlowApp:
         self.answer_win.attributes("-topmost", True)
         self.answer_win.configure(bg="#1a1a2e")
         self.answer_win.geometry(
-            f"{panel_w}x{panel_h}+{10 + (panel_w + 10) * 2}+50"
+            f"{panel_w}x{panel_h}+{start_x + (panel_w + 10) * 2}+{start_y}"
         )
         self.answer_win.attributes("-alpha", opacity / 255.0)
         self.answer = AnswerPanel(self.answer_win)
@@ -389,15 +394,36 @@ class FocusFlowApp:
         except Exception as e:
             logger.error(f"[Preview] Failed to protect preview window: {e}")
 
-        photo = ImageTk.PhotoImage(self._last_image)
+        # Scale image to fit screen dimensions nicely
+        img = self._last_image
+        w, h = img.size
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+
+        # Target width/height bounds
+        max_w = min(1200, screen_w - 200)
+        max_h = min(800, screen_h - 200)
+
+        if w > max_w or h > max_h:
+            ratio = min(max_w / w, max_h / h)
+            w = int(w * ratio)
+            h = int(h * ratio)
+            try:
+                from PIL import Image
+                resampler = Image.Resampling.LANCZOS
+            except AttributeError:
+                try:
+                    resampler = Image.LANCZOS
+                except AttributeError:
+                    resampler = Image.ANTIALIAS
+            img = img.resize((w, h), resampler)
+
+        photo = ImageTk.PhotoImage(img)
         self._preview_win.photo = photo  # keep reference
         
         lbl = tk.Label(self._preview_win, image=photo, bg="#1a1a2e")
         lbl.pack(fill=tk.BOTH, expand=True)
 
-        w, h = self._last_image.size
-        screen_w = self.root.winfo_screenwidth()
-        screen_h = self.root.winfo_screenheight()
         x = (screen_w - w) // 2
         y = (screen_h - h) // 2
         self._preview_win.geometry(f"{w}x{h}+{max(0, x)}+{max(0, y)}")
@@ -889,7 +915,7 @@ class FocusFlowApp:
 
     def _on_opacity_down_main(self) -> None:
         current = self.config.get("opacity", 240)
-        new_val = max(50, current - 15)
+        new_val = max(30, current - 15)
         self._set_opacity(new_val)
 
     def _set_opacity(self, value: int) -> None:
