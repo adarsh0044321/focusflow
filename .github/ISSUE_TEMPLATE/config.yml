@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: GitHub Discussions (Questions, Study Workflows & Model Benchmarks)
+    url: https://github.com/adarsh0044321/focusflow/discussions
+    about: Ask questions, share GGUF RAM benchmarks, or discuss study setups.
