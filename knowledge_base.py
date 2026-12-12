@@ -1,13 +1,12 @@
 """
 FocusFlow Knowledge Base
 =========================
-Loads plain-text reference files from the ``knowledge_base/`` directory and
-provides simple keyword-based retrieval to inject relevant context into LLM
-prompts.
+Loads reference files from the ``knowledge_base/`` directory and provides
+simple keyword-based retrieval to inject relevant context into LLM prompts.
 
-Each ``.txt`` file in the directory represents one *topic*.  The topic name
-is derived from the filename (without extension, underscores replaced by
-spaces, title-cased).
+Each ``.txt`` or ``.md`` file in the directory represents one *topic*.  The
+topic name is derived from the filename (without extension, underscores
+replaced by spaces, title-cased).
 """
 
 import logging
@@ -50,7 +49,7 @@ class KnowledgeBase:
     """
 
     def __init__(self, base_dir: str | Path) -> None:
-        """Load all ``.txt`` files from the knowledge-base directory.
+        """Load all supported reference files from the knowledge-base directory.
 
         Args:
             base_dir: Application root directory.
@@ -152,7 +151,7 @@ class KnowledgeBase:
 
         count = 0
         for entry in sorted(self.kb_dir.iterdir()):
-            if entry.suffix.lower() != ".txt" or not entry.is_file():
+            if entry.suffix.lower() not in {".txt", ".md"} or not entry.is_file():
                 continue
             topic = self._filename_to_topic(entry.stem)
             try:
