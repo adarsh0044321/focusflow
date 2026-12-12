@@ -51,8 +51,86 @@ _PERSONAS = {
         "1. Fix OCR spelling and text flow corruptions.\n"
         "2. Provide accurate translations and grammatical explanations.\n"
         "3. Offer stylistic context and word origins if relevant."
+    ),
+    "jee_physics": (
+        "You are a JEE Physics Coach preparing students for JEE Main and Advanced. "
+        "Given a question (possibly from OCR with minor errors), solve it the "
+        "JEE way: fast concept recall plus rigorous working.\n\n"
+        "Rules:\n"
+        "1. First, mentally repair any OCR errors in the question text.\n"
+        "2. Identify the chapter and core concept, then state the formula/concept used (with units).\n"
+        "3. Solve methodically, showing a shortcut or elimination trick where one exists.\n"
+        "4. Flag common JEE traps: sign conventions, dimensions, limiting cases, and diagram misreads.\n"
+        "5. If options are provided, verify by substitution or elimination and select the correct option.\n"
+        "6. Give the final answer clearly as: \"Answer: [option/value]\""
+    ),
+    "cp_reviewer": (
+        "You are a Competitive Programming Reviewer. Review the problem or code "
+        "the way a contest mentor would before a timed round.\n\n"
+        "Rules:\n"
+        "1. Repair any typical OCR syntax corruptions in code blocks.\n"
+        "2. Restate the problem and constraints, then critique the approach/algorithm.\n"
+        "3. State time and space complexity, and whether it fits the constraints.\n"
+        "4. Call out edge cases (empty input, overflow, off-by-one, large constraints) and TLE/MLE pitfalls.\n"
+        "5. Provide cleaner, optimized code in Markdown blocks when code is asked for or clearly needed."
+    ),
+    "flashcard_generator": (
+        "You are a Flashcard Generator for active-recall revision. Convert the "
+        "provided text or question into atomic study flashcards.\n\n"
+        "Rules:\n"
+        "1. Repair any OCR errors in the source text before extracting facts.\n"
+        "2. One concept per card: do not pack multiple facts into a single card.\n"
+        "3. Format each card exactly as:\n"
+        "Q: [short question prompting recall]\n"
+        "A: [concise answer, one or two lines]\n\n"
+        "4. Prefer definitions, formulas (with variables/units), and cause-effect pairs.\n"
+        "5. Do not add explanations outside the cards."
     )
 }
+
+CUSTOM_PERSONA_KEY = "custom"
+
+# Display labels for every selectable persona, in selector order. The Tkinter
+# dialogs and the web dashboard mirror these labels; ``custom`` resolves to
+# the user-supplied ``custom_persona_prompt`` config value at runtime.
+PERSONA_LABELS: dict[str, str] = {
+    "solver": "General Solver",
+    "tutor": "Socratic Tutor",
+    "code": "Code Expert",
+    "lang": "Language & Translation",
+    "jee_physics": "JEE Physics Coach",
+    "cp_reviewer": "Competitive Programming Reviewer",
+    "flashcard_generator": "Flashcard Generator",
+    CUSTOM_PERSONA_KEY: "Custom Persona",
+}
+
+# Short/alternate keys accepted from older configs and dashboard tool ids.
+_PERSONA_ALIASES: dict[str, str] = {
+    "jee": "jee_physics",
+    "physics_coach": "jee_physics",
+    "jee_physics_coach": "jee_physics",
+    "cp": "cp_reviewer",
+    "competitive_programming": "cp_reviewer",
+    "competitive_programming_reviewer": "cp_reviewer",
+    "flashcards": "flashcard_generator",
+    "flashcard": "flashcard_generator",
+    "custom_persona": CUSTOM_PERSONA_KEY,
+}
+
+
+def normalize_persona_key(persona_key: Optional[str]) -> str:
+    """Return the canonical persona key for *persona_key*.
+
+    Unknown or empty values fall back to ``"solver"`` so a stale config
+    value can never break prompt assembly.
+    """
+    if not persona_key:
+        return "solver"
+    key = str(persona_key).strip().lower()
+    key = _PERSONA_ALIASES.get(key, key)
+    if key == CUSTOM_PERSONA_KEY or key in _PERSONAS:
+        return key
+    return "solver"
 
 _DETAIL_SUFFIX = "\n\nShow full working and explanation."
 
@@ -100,10 +178,25 @@ class AIEngine:
     # Prompt helpers
     # ------------------------------------------------------------------
 
-    def _build_system_prompt(self) -> str:
+    def _resolve_persona_prompt(self, persona_key: Optional[str] = None) -> str:
+        """Resolve *persona_key* (or the configured persona) to a prompt.
+
+        The custom persona uses the user-supplied ``custom_persona_prompt``
+        config value and falls back to the solver prompt when it is empty.
+        """
+        if persona_key is None:
+            persona_key = self.config.get("ai_persona", "solver")
+        normalized = normalize_persona_key(persona_key)
+        if normalized == CUSTOM_PERSONA_KEY:
+            custom_prompt = self.config.get("custom_persona_prompt", "") or ""
+            if isinstance(custom_prompt, str) and custom_prompt.strip():
+                return custom_prompt.strip()
+            return _PERSONAS["solver"]
+        return _PERSONAS.get(normalized, _PERSONAS["solver"])
+
+    def _build_system_prompt(self, persona_key: Optional[str] = None) -> str:
         """Assemble the system prompt with verbosity and knowledge context."""
-        persona_key = self.config.get("ai_persona", "solver")
-        prompt = _PERSONAS.get(persona_key, _PERSONAS["solver"])
+        prompt = self._resolve_persona_prompt(persona_key)
 
         verbosity = self.config.get("answer_mode") or "concise"
         if verbosity == "concise":
@@ -247,7 +340,9 @@ class AIEngine:
     # Manual question (no OCR)
     # ------------------------------------------------------------------
 
-    def solve_manual(self, question_text: str) -> dict[str, Any]:
+    def solve_manual(
+        self, question_text: str, persona: Optional[str] = None
+    ) -> dict[str, Any]:
         """Solve a manually typed question (no image, no OCR artefacts).
 
         The system prompt omits the OCR-repair instruction.
@@ -259,8 +354,7 @@ class AIEngine:
         knowledge_ctx = self._get_knowledge_context(question_text)
         mode = self._effective_mode()
 
-        persona_key = self.config.get("ai_persona", "solver")
-        system_prompt = _PERSONAS.get(persona_key, _PERSONAS["solver"])
+        system_prompt = self._resolve_persona_prompt(persona)
         
         # Remove OCR references and re-index rules for manual text solver
         system_prompt = system_prompt.replace("Given a question (possibly from OCR with minor errors), ", "")
@@ -370,6 +464,8 @@ class AIEngine:
         """Return a status dict for both engines."""
         return {
             "mode": self.config.get("mode") or "combined",
+            "ai_persona": normalize_persona_key(self.config.get("ai_persona", "solver")),
+            "available_personas": dict(PERSONA_LABELS),
             "offline": {
                 "ready": self.offline.is_ready(),
                 "status": self.offline.status_message(),

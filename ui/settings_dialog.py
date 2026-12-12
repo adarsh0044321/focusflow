@@ -148,6 +148,9 @@ class SettingsDialog(tk.Toplevel):
         self._persona_var = tk.StringVar(
             value=config.get("ai_persona", "solver")
         )
+        self._custom_persona_var = tk.StringVar(
+            value=config.get("custom_persona_prompt", "") or ""
+        )
 
         # Multi-monitor setup
         self._monitor_names = ["All Monitors (Combined)"]
@@ -260,7 +263,11 @@ class SettingsDialog(tk.Toplevel):
             "General Solver": "solver",
             "Socratic Tutor": "tutor",
             "Code Expert": "code",
-            "Language & Translation": "lang"
+            "Language & Translation": "lang",
+            "JEE Physics Coach": "jee_physics",
+            "Competitive Programming Reviewer": "cp_reviewer",
+            "Flashcard Generator": "flashcard_generator",
+            "Custom Persona": "custom"
         }
         self._reverse_persona_map = {v: k for k, v in self._persona_map.items()}
 
@@ -274,6 +281,23 @@ class SettingsDialog(tk.Toplevel):
         )
         self._persona_combo.set(display_val)
         self._persona_combo.pack(side=tk.LEFT, padx=6)
+
+        custom_row = tk.Frame(lf, bg=BG_DARK)
+        custom_row.pack(fill=tk.X, pady=(4, 0))
+        tk.Label(
+            custom_row, text="Custom prompt:", font=FONT_SMALL, fg=FG_TEXT, bg=BG_DARK
+        ).pack(side=tk.LEFT)
+        self._custom_persona_entry = tk.Entry(
+            custom_row,
+            textvariable=self._custom_persona_var,
+            font=FONT_SMALL,
+            fg=FG_TEXT,
+            bg=BG_INPUT,
+            insertbackground=FG_GREEN,
+            relief=tk.FLAT,
+            width=48,
+        )
+        self._custom_persona_entry.pack(side=tk.LEFT, padx=6, fill=tk.X, expand=True)
 
     # --- 2. Online settings ------------------------------------------------
 
@@ -787,6 +811,7 @@ class SettingsDialog(tk.Toplevel):
             }
 
             updates["ai_persona"] = self._persona_map.get(self._persona_combo.get(), "solver")
+            updates["custom_persona_prompt"] = self._custom_persona_var.get().strip()
             if self.run_mode == "combined":
                 updates["mode"] = self._mode_var.get()
             elif self.run_mode == "online":

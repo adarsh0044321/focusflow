@@ -70,6 +70,8 @@ interface AppSettings {
   mode: string;
   opacity: number;
   online_model: string;
+  ai_persona?: string;
+  custom_persona_prompt?: string;
   very_strict_allowed_apps?: string[];
   strict_allowed_apps?: string[];
   moderate_allowed_apps?: string[];
@@ -155,6 +157,19 @@ const getDefaultFeaturesForMode = (mode: string): Record<string, boolean> => {
   };
 };
 
+// AI personas mirror ai_engine.PERSONA_LABELS (keys are the config values
+// persisted as settings.ai_persona).
+const AI_PERSONAS = [
+  { id: "solver", label: "General Solver" },
+  { id: "tutor", label: "Socratic Tutor" },
+  { id: "code", label: "Code Expert" },
+  { id: "lang", label: "Language & Translation" },
+  { id: "jee_physics", label: "JEE Physics Coach" },
+  { id: "cp_reviewer", label: "Competitive Programming Reviewer" },
+  { id: "flashcard_generator", label: "Flashcard Generator" },
+  { id: "custom", label: "Custom Persona" }
+];
+
 export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<string>("desktop");
   const [isWebviewReady, setIsWebviewReady] = useState<boolean>(false);
@@ -202,6 +217,8 @@ export default function DashboardPage() {
     mode: "combined",
     opacity: 240,
     online_model: "gpt-4o",
+    ai_persona: "solver",
+    custom_persona_prompt: "",
     very_strict_allowed_apps: [],
     strict_allowed_apps: ["Spotify.exe", "Acrobat.exe", "SumatraPDF.exe", "explorer.exe"],
     moderate_allowed_apps: ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "Spotify.exe"],
@@ -867,6 +884,52 @@ export default function DashboardPage() {
     }
   };
 
+  // --- AI Persona Selection ---
+  const handlePersonaChange = (persona: string) => {
+    const newSettings = { ...settings, ai_persona: persona };
+    setSettings(newSettings);
+    if (isWebviewReady && window.pywebview?.api?.save_settings) {
+      window.pywebview.api.save_settings(newSettings);
+    }
+  };
+
+  const handleCustomPersonaPromptSave = () => {
+    if (isWebviewReady && window.pywebview?.api?.save_settings) {
+      window.pywebview.api.save_settings(settings);
+    }
+  };
+
+  const renderAiPersonaSelector = () => (
+    <div className="space-y-1.5">
+      <label htmlFor="ai-persona-select" className="text-[10px] font-mono text-zinc-500 block uppercase tracking-wider">
+        AI Persona
+      </label>
+      <select
+        id="ai-persona-select"
+        value={settings.ai_persona || "solver"}
+        onChange={(e) => handlePersonaChange(e.target.value)}
+        className="w-full bg-zinc-950 border border-zinc-900 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-zinc-800"
+      >
+        {AI_PERSONAS.map((persona) => (
+          <option key={persona.id} value={persona.id}>
+            {persona.label}
+          </option>
+        ))}
+      </select>
+      {(settings.ai_persona || "solver") === "custom" && (
+        <textarea
+          placeholder="Describe your custom persona prompt..."
+          value={settings.custom_persona_prompt || ""}
+          onChange={(e) =>
+            setSettings((prev) => ({ ...prev, custom_persona_prompt: e.target.value }))
+          }
+          onBlur={handleCustomPersonaPromptSave}
+          className="w-full bg-zinc-950 border border-zinc-900 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-zinc-800 resize-none h-20"
+        />
+      )}
+    </div>
+  );
+
   // --- AI Queries ---
   const handleQueryAI = async () => {
     if (!aiInput.trim()) return;
@@ -1305,16 +1368,20 @@ export default function DashboardPage() {
                {/* Left sidebar: tools selection */}
                <div className="glass-panel p-6 rounded-xl border border-zinc-900 flex flex-col space-y-4 col-span-1 border-zinc-800">
                  <div>
-                   <h3 className="text-sm font-semibold tracking-wider text-zinc-400">STUDY AI OPTIONS</h3>
-                   <p className="text-zinc-650 text-[11px] mt-0.5">Pick a specific doubt solver utility.</p>
-                 </div>
+                    <h3 className="text-sm font-semibold tracking-wider text-zinc-400">STUDY AI OPTIONS</h3>
+                    <p className="text-zinc-650 text-[11px] mt-0.5">Pick a specific doubt solver utility.</p>
+                  </div>
+
+                  {renderAiPersonaSelector()}
                  
                  <div className="space-y-1.5 overflow-y-auto pr-1">
                    {[
                      { id: "doubt_solver", label: "Solve Doubt", desc: "Step-by-step problem solver" },
                      { id: "concept_explainer", label: "Explain Concept", desc: "Simplified details & analogies" },
                      { id: "summarizer", label: "Summarize Topic", desc: "Structured core review notes" },
-                     { id: "flashcards", label: "Generate Flashcards", desc: "Q&A high-yield flashcards" },
+                     { id: "jee_physics_coach", label: "JEE Physics Coach", desc: "JEE shortcuts, traps & NCERT concepts" },
+                      { id: "cp_reviewer", label: "Competitive Programming Reviewer", desc: "Complexity, edge cases & optimized code" },
+                      { id: "flashcard_generator", label: "Flashcard Generator", desc: "Atomic Q&A high-yield flashcards" },
                      { id: "notes_generator", label: "Revision Notes", desc: "Hierarchy and outline creator" },
                      { id: "quiz_maker", label: "Create Quiz", desc: "3-question MCQ with key" },
                      { id: "formula_explainer", label: "Explain Formula", desc: "Formula variable breakdown" },
@@ -2251,13 +2318,17 @@ export default function DashboardPage() {
                   <h3 className="text-sm font-semibold tracking-wider text-zinc-400">STUDY AI OPTIONS</h3>
                   <p className="text-zinc-600 text-[11px] mt-0.5">Pick a specific doubt solver utility.</p>
                 </div>
+
+                {renderAiPersonaSelector()}
                 
                 <div className="space-y-1.5 overflow-y-auto pr-1">
                   {[
                     { id: "doubt_solver", label: "Solve Doubt", desc: "Step-by-step problem solver" },
                     { id: "concept_explainer", label: "Explain Concept", desc: "Simplified details & analogies" },
                     { id: "summarizer", label: "Summarize Topic", desc: "Structured core review notes" },
-                    { id: "flashcards", label: "Generate Flashcards", desc: "Q&A high-yield flashcards" },
+                    { id: "jee_physics_coach", label: "JEE Physics Coach", desc: "JEE shortcuts, traps & NCERT concepts" },
+                      { id: "cp_reviewer", label: "Competitive Programming Reviewer", desc: "Complexity, edge cases & optimized code" },
+                      { id: "flashcard_generator", label: "Flashcard Generator", desc: "Atomic Q&A high-yield flashcards" },
                     { id: "notes_generator", label: "Revision Notes", desc: "Hierarchy and outline creator" },
                     { id: "quiz_maker", label: "Create Quiz", desc: "3-question MCQ with key" },
                     { id: "formula_explainer", label: "Explain Formula", desc: "Formula variable breakdown" },

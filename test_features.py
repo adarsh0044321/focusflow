@@ -96,6 +96,51 @@ class TestFocusFlowEnhancements(unittest.TestCase):
         prompt_lang = self.ai._build_system_prompt()
         self.assertIn("Literature and Language Expert", prompt_lang)
 
+        # 5. JEE Physics Coach
+        self.config.set("ai_persona", "jee_physics")
+        prompt_jee = self.ai._build_system_prompt()
+        self.assertIn("JEE Physics Coach", prompt_jee)
+        self.assertIn("common JEE traps", prompt_jee)
+        self.assertIn("Answer: [option/value]", prompt_jee)
+
+        # 6. Competitive Programming Reviewer
+        self.config.set("ai_persona", "cp_reviewer")
+        prompt_cp = self.ai._build_system_prompt()
+        self.assertIn("Competitive Programming Reviewer", prompt_cp)
+        self.assertIn("time and space complexity", prompt_cp)
+        self.assertIn("edge cases", prompt_cp)
+
+        # 7. Flashcard Generator
+        self.config.set("ai_persona", "flashcard_generator")
+        prompt_cards = self.ai._build_system_prompt()
+        self.assertIn("Flashcard Generator", prompt_cards)
+        self.assertIn("One concept per card", prompt_cards)
+        self.assertIn("Q: [short question prompting recall]", prompt_cards)
+
+    def test_custom_persona_and_fallback(self) -> None:
+        """Verify user-defined custom persona and unknown-key fallback."""
+        from ai_engine import PERSONA_LABELS, normalize_persona_key
+
+        self.config.set("ai_persona", "custom")
+        self.config.set("custom_persona_prompt", "You are a terse botanist.")
+        self.assertIn("terse botanist", self.ai._build_system_prompt())
+
+        # Empty custom prompt falls back to the general solver.
+        self.config.set("custom_persona_prompt", "")
+        self.assertIn("expert exam solver", self.ai._build_system_prompt())
+
+        # Unknown keys and dashboard aliases normalize to canonical keys.
+        self.assertEqual(normalize_persona_key("does_not_exist"), "solver")
+        self.assertEqual(normalize_persona_key("flashcards"), "flashcard_generator")
+        self.assertEqual(normalize_persona_key("jee_physics_coach"), "jee_physics")
+        self.assertEqual(PERSONA_LABELS["jee_physics"], "JEE Physics Coach")
+        self.assertEqual(
+            PERSONA_LABELS["cp_reviewer"], "Competitive Programming Reviewer"
+        )
+        self.assertEqual(
+            PERSONA_LABELS["flashcard_generator"], "Flashcard Generator"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
