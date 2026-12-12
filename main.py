@@ -12,25 +12,26 @@ import logging.handlers
 import os
 os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--disable-renderer-accessibility"
 import sys
-import winreg
 import subprocess
 import threading
 import time
 import json
 import ctypes
-import ctypes.wintypes
 import tkinter as tk
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 import http.server
 import socketserver
 
+IS_WINDOWS: bool = sys.platform == "win32"
+
 # --- Initialize DPI awareness on Windows ---
 # DPI (Dots Per Inch) awareness is configured on Windows to prevent the Webview2
 # frame and overlay graphics from being blurry or incorrectly scaled on high-DPI monitors.
-if sys.platform == "win32":
+if IS_WINDOWS:
     try:
         import ctypes
+        import ctypes.wintypes
         # SetProcessDpiAwareness(1) corresponds to PROCESS_SYSTEM_DPI_AWARE
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except Exception:
@@ -68,13 +69,47 @@ logging.basicConfig(
 )
 logger = logging.getLogger("focusflow")
 
-# --- Native Win32 API / keyboard imports ---
-import webview
-import keyboard
-import win32api
-import win32con
-import win32gui
-import win32process
+# --- Native imports ---
+# ``webview`` and ``keyboard`` are cross-platform but may be unavailable
+# (e.g. a headless contributor machine); stub them to ``None`` so the UI/AI
+# pipeline modules can still be imported for dry-run testing. The Win32
+# modules below are Windows-only and are stubbed on macOS/Linux.
+try:
+    import webview
+except Exception as exc:
+    webview = None  # type: ignore[assignment]
+    logger.warning("pywebview unavailable (%s): GUI window creation disabled", exc)
+
+try:
+    import keyboard
+except Exception as exc:
+    keyboard = None  # type: ignore[assignment]
+    logger.warning("keyboard library unavailable (%s): hotkey hooks disabled", exc)
+
+winreg = None  # type: ignore[assignment]
+win32api = None  # type: ignore[assignment]
+win32con = None  # type: ignore[assignment]
+win32gui = None  # type: ignore[assignment]
+win32process = None  # type: ignore[assignment]
+
+if IS_WINDOWS:
+    try:
+        import winreg
+        import win32api
+        import win32con
+        import win32gui
+        import win32process
+    except Exception as exc:
+        winreg = win32api = win32con = win32gui = win32process = None  # type: ignore[assignment]
+        logger.warning(
+            "Win32 APIs unavailable (%s): proctoring calls will be stubbed", exc
+        )
+else:
+    logger.warning(
+        "Windows-only proctoring APIs (winreg/pywin32) unavailable on "
+        "platform %r: proctoring calls will be stubbed (dry-run mode)",
+        sys.platform,
+    )
 
 # --- Legacy imports ---
 from config_manager import ConfigManager
@@ -129,6 +164,13 @@ class FocusLock:
         self.hotkeys: List[Any] = []
 
     def lock(self) -> None:
+        if not IS_WINDOWS or keyboard is None:
+            logger.warning(
+                "FocusLock: Windows keyboard hotkey hooks are stubbed on "
+                "platform %r (dry-run mode, no keys will be blocked)",
+                sys.platform,
+            )
+            return
         if self.locked:
             return
         self.locked = True
@@ -161,6 +203,15 @@ class FocusLock:
             logger.error(f"Failed to register keyboard locks: {e}")
 
     def unlock(self) -> None:
+        if not IS_WINDOWS or keyboard is None:
+            logger.warning(
+                "FocusLock: releasing Windows keyboard hotkey hooks is "
+                "stubbed on platform %r (dry-run mode)",
+                sys.platform,
+            )
+            self.locked = False
+            self.hotkeys = []
+            return
         if not self.locked:
             return
         self.locked = False
@@ -207,6 +258,13 @@ class TouchpadLock:
         }
 
     def lock(self) -> None:
+        if winreg is None:
+            logger.warning(
+                "TouchpadLock: Windows PrecisionTouchPad registry locks are "
+                "stubbed on platform %r (dry-run mode)",
+                sys.platform,
+            )
+            return
         logger.info("Applying touchpad gesture locks.")
         try:
             key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.registry_path, 0, winreg.KEY_ALL_ACCESS)
@@ -233,6 +291,13 @@ class TouchpadLock:
         self._notify_system()
 
     def unlock(self) -> None:
+        if winreg is None:
+            logger.warning(
+                "TouchpadLock: restoring Windows PrecisionTouchPad registry "
+                "settings is stubbed on platform %r (dry-run mode)",
+                sys.platform,
+            )
+            return
         if not self.saved_settings:
             return
         logger.info("Restoring touchpad gesture settings.")
@@ -259,6 +324,13 @@ class TouchpadLock:
         self._notify_system()
 
     def _notify_system(self) -> None:
+        if win32gui is None or win32con is None:
+            logger.warning(
+                "TouchpadLock: WM_SETTINGCHANGE broadcast is stubbed on "
+                "platform %r (dry-run mode)",
+                sys.platform,
+            )
+            return
         try:
             win32gui.SendMessageTimeout(
                 win32con.HWND_BROADCAST,
@@ -324,6 +396,12 @@ class FocusFlowApp:
 
     def run(self) -> None:
         """Create and start the pywebview window."""
+        if webview is None:
+            logger.error(
+                "pywebview is unavailable: cannot create the FocusFlow "
+                "window (dry-run/import-only mode)"
+            )
+            return
         self.window = webview.create_window(
             title='FocusFlow 🪐',
             url='http://127.0.0.1:5000/dashboard/',
@@ -339,6 +417,13 @@ class FocusFlowApp:
 
     def _find_webview_hwnd(self) -> Optional[int]:
         """Find the main pywebview window handle with fallback strategies."""
+        if win32gui is None or win32process is None:
+            logger.warning(
+                "Win32 window lookup is stubbed on platform %r "
+                "(dry-run mode, no HWND available)",
+                sys.platform,
+            )
+            return None
         # 1. Try initial title
         hwnd = win32gui.FindWindow(None, 'FocusFlow 🪐')
         if hwnd:
@@ -427,7 +512,14 @@ class FocusFlowApp:
             except Exception as e:
                 logger.error(f"Failed to setup WebView2 window interceptor: {e}")
         else:
-            logger.error("Could not find window HWND for display protection!")
+            if IS_WINDOWS and win32gui is not None:
+                logger.error("Could not find window HWND for display protection!")
+            else:
+                logger.warning(
+                    "Capture protection is stubbed on platform %r "
+                    "(dry-run mode): SetWindowDisplayAffinity is unavailable",
+                    sys.platform,
+                )
 
     def update_opacity(self, opacity_value: int) -> None:
         """Apply transparent layering directly to Webview window handle."""
@@ -541,15 +633,23 @@ class FocusFlowApp:
             self._manage_desktop_shortcut(True)
 
         # Register safety backdoor hook (Ctrl+Shift+Alt+Escape)
-        try:
-            self.backdoor_hk = keyboard.add_hotkey(
-                'ctrl+shift+alt+esc', 
-                lambda: threading.Thread(target=self.stop_focus_session, args=("interrupted",), daemon=True).start(), 
-                suppress=True
+        if not IS_WINDOWS or keyboard is None:
+            logger.warning(
+                "Safety backdoor hotkey registration is stubbed on platform "
+                "%r (dry-run mode)",
+                sys.platform,
             )
-            logger.info("Safety backdoor hotkey registered.")
-        except Exception as e:
-            logger.error(f"Failed to register safety backdoor: {e}")
+            self.backdoor_hk = None
+        else:
+            try:
+                self.backdoor_hk = keyboard.add_hotkey(
+                    'ctrl+shift+alt+esc',
+                    lambda: threading.Thread(target=self.stop_focus_session, args=("interrupted",), daemon=True).start(),
+                    suppress=True
+                )
+                logger.info("Safety backdoor hotkey registered.")
+            except Exception as e:
+                logger.error(f"Failed to register safety backdoor: {e}")
 
         # Spawn foreground guard thread
         if self.session_features.get("foreground_guard"):
@@ -567,7 +667,7 @@ class FocusFlowApp:
         self.touchpad_lock.unlock()
 
         # Remove backdoor hook
-        if hasattr(self, "backdoor_hk") and self.backdoor_hk:
+        if keyboard is not None and hasattr(self, "backdoor_hk") and self.backdoor_hk:
             try:
                 keyboard.remove_hotkey(self.backdoor_hk)
             except Exception:
@@ -672,6 +772,13 @@ class FocusFlowApp:
     # --- Focus Guard Loop ---
     def _focus_guard_loop(self) -> None:
         """Monitors active windows and enforces whitelists during lock modes."""
+        if win32gui is None or win32process is None:
+            logger.warning(
+                "Focus Guard Loop: foreground window polling is Windows-only "
+                "and stubbed on platform %r (dry-run mode)",
+                sys.platform,
+            )
+            return
         logger.info("Focus Guard Loop Active.")
         last_full_scan = time.time()
         while self.session_active:
@@ -769,6 +876,8 @@ class FocusFlowApp:
         logger.info("Focus Guard Loop Stopped.")
 
     def _get_process_name_by_hwnd(self, hwnd: int) -> Optional[str]:
+        if win32api is None or win32con is None or win32process is None:
+            return None
         try:
             _, pid = win32process.GetWindowThreadProcessId(hwnd)
             h_proc = win32api.OpenProcess(win32con.PROCESS_QUERY_INFORMATION | win32con.PROCESS_VM_READ, False, pid)
@@ -786,7 +895,15 @@ class FocusFlowApp:
         """Enumerate all running processes natively and kill user applications that are not allowed."""
         if not self.session_features.get("app_sweeper"):
             return
-            
+
+        if win32api is None or win32process is None:
+            logger.warning(
+                "App sweeper (Win32 process enumeration/taskkill) is stubbed "
+                "on platform %r (dry-run mode)",
+                sys.platform,
+            )
+            return
+
         logger.info(f"[Proctoring] Scanning and terminating unallowed applications for {self.session_mode} mode.")
         
         # Determine allowed apps based on mode
@@ -1034,10 +1151,11 @@ class FocusFlowApp:
             pass
             
         try:
-            keyboard.unhook_all()
+            if keyboard is not None:
+                keyboard.unhook_all()
         except Exception:
             pass
-            
+
         # Stop HTTP server
         try:
             self.server.stop()

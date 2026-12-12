@@ -12,13 +12,29 @@ import subprocess
 import sys
 import threading
 import time
-import win32api
-import win32con
-import win32gui
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("focusflow.bridge")
+
+# Windows-only pywin32 handles, stubbed to ``None`` on macOS/Linux so this
+# bridge (imported by main.py) can be loaded for dry-run testing there.
+IS_WINDOWS: bool = sys.platform == "win32"
+
+win32api = None  # type: ignore[assignment]
+win32con = None  # type: ignore[assignment]
+win32gui = None  # type: ignore[assignment]
+
+if IS_WINDOWS:
+    try:
+        import win32api
+        import win32con
+        import win32gui
+    except Exception as exc:
+        win32api = win32con = win32gui = None  # type: ignore[assignment]
+        logger.warning(
+            "pywin32 unavailable (%s): media key simulation will be stubbed", exc
+        )
 
 class FocusFlowAPI:
     """Methods exposed directly to window.pywebview.api in JavaScript."""
@@ -194,6 +210,13 @@ class FocusFlowAPI:
         """Control local media playback (Spotify / fallback) using native keyboard virtual keys."""
         try:
             self._logger.info(f"Media controller action: {action}")
+            if win32api is None or win32con is None:
+                self._logger.warning(
+                    "Media key simulation (win32api.keybd_event) is "
+                    "Windows-only and stubbed on platform %r (dry-run mode)",
+                    sys.platform,
+                )
+                return False
             vk_map = {
                 "play_pause": win32con.VK_MEDIA_PLAY_PAUSE,
                 "next": win32con.VK_MEDIA_NEXT_TRACK,
@@ -272,6 +295,13 @@ class FocusFlowAPI:
     # --- External Windows Utilities (Strict Mode Allowed) ---
     def open_file_explorer(self) -> None:
         """Open Windows File Explorer (Safe whitelist command)."""
+        if not IS_WINDOWS:
+            self._logger.warning(
+                "open_file_explorer is Windows-only and stubbed on "
+                "platform %r (dry-run mode)",
+                sys.platform,
+            )
+            return
         try:
             subprocess.Popen("explorer.exe")
         except Exception as e:
@@ -314,15 +344,19 @@ class FocusFlowAPI:
                     f.write(code)
                 
                 try:
-                    # Run code with a strict timeout of 5 seconds to prevent hangs/loops
-                    startupinfo = subprocess.STARTUPINFO()
-                    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                    # Run code with a strict timeout of 5 seconds to prevent hangs/loops.
+                    # STARTUPINFO is Windows-only; omit it on macOS/Linux.
+                    extra_kwargs: Dict[str, Any] = {}
+                    if IS_WINDOWS:
+                        startupinfo = subprocess.STARTUPINFO()
+                        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                        extra_kwargs["startupinfo"] = startupinfo
                     result = subprocess.run(
                         [sys.executable, str(temp_file)],
                         capture_output=True,
                         text=True,
                         timeout=5.0,
-                        startupinfo=startupinfo
+                        **extra_kwargs
                     )
                     stdout = result.stdout
                     stderr = result.stderr
