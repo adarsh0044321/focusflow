@@ -11,9 +11,9 @@ that appear after initial protection.
 """
 
 import ctypes
-import ctypes.wintypes
 import logging
 import os
+import sys
 import threading
 import time
 from typing import Any, Optional
@@ -27,20 +27,31 @@ logger = logging.getLogger("focusflow.guard")
 WDA_NONE: int = 0x00000000
 WDA_EXCLUDEFROMCAPTURE: int = 0x00000011
 
-# Callback type for EnumWindows / EnumChildWindows
-_WNDENUMPROC = ctypes.WINFUNCTYPE(
-    ctypes.wintypes.BOOL,
-    ctypes.wintypes.HWND,
-    ctypes.wintypes.LPARAM,
-)
+# Windows-only Win32 handles. On macOS/Linux these stay ``None`` so the
+# module can be imported and CaptureGuard becomes a logging no-op
+# (development dry-run) instead of crashing at import time.
+IS_WINDOWS: bool = sys.platform == "win32"
 
-try:
-    user32 = ctypes.windll.user32
-    kernel32 = ctypes.windll.kernel32
-except AttributeError:
-    # Non-Windows: provide stubs so the module can be imported for tests.
-    user32 = None  # type: ignore[assignment]
-    kernel32 = None  # type: ignore[assignment]
+# Callback type for EnumWindows / EnumChildWindows (Windows only;
+# ``ctypes.WINFUNCTYPE`` and ``ctypes.windll`` do not exist elsewhere).
+_WNDENUMPROC = None
+user32 = None  # type: ignore[assignment]
+kernel32 = None  # type: ignore[assignment]
+
+if IS_WINDOWS:
+    import ctypes.wintypes
+
+    _WNDENUMPROC = ctypes.WINFUNCTYPE(
+        ctypes.wintypes.BOOL,
+        ctypes.wintypes.HWND,
+        ctypes.wintypes.LPARAM,
+    )
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+    except AttributeError:
+        user32 = None  # type: ignore[assignment]
+        kernel32 = None  # type: ignore[assignment]
 
 
 class CaptureGuard:
@@ -69,8 +80,19 @@ class CaptureGuard:
 
         if user32 is None:
             logger.warning(
-                "CaptureGuard: Win32 API unavailable — guard is disabled"
+                "CaptureGuard: Win32 API unavailable on platform %r: "
+                "guard is disabled (dry-run mode, no capture protection)",
+                sys.platform,
             )
+
+    def _warn_stub(self, action: str) -> None:
+        """Log that a Windows-only call is stubbed on this platform."""
+        logger.warning(
+            "CaptureGuard: %s is Windows-only and stubbed on platform %r "
+            "(dry-run mode, no capture protection)",
+            action,
+            sys.platform,
+        )
 
     # ------------------------------------------------------------------
     # Public API
@@ -80,12 +102,18 @@ class CaptureGuard:
         """Register *hwnd* for capture exclusion and apply immediately."""
         with self._lock:
             self._hwnds.add(hwnd)
+        if user32 is None:
+            self._warn_stub("SetWindowDisplayAffinity")
+            return
         self._apply_exclusion(hwnd)
 
     def unprotect_window(self, hwnd: int) -> None:
         """Remove *hwnd* from the protection set and reset its affinity."""
         with self._lock:
             self._hwnds.discard(hwnd)
+        if user32 is None:
+            self._warn_stub("resetting window display affinity")
+            return
         self._reset_affinity(hwnd)
 
     def start(self) -> None:
@@ -95,6 +123,9 @@ class CaptureGuard:
         and also discovers any new process-owned windows via
         ``EnumWindows``.
         """
+        if user32 is None:
+            self._warn_stub("background guard thread")
+            return
         if self._running:
             logger.debug("Guard thread already running")
             return
@@ -120,6 +151,7 @@ class CaptureGuard:
             root: A ``tkinter.Tk`` or ``tkinter.Toplevel`` instance.
         """
         if user32 is None:
+            self._warn_stub("protecting Tk windows")
             return
 
         hwnd = self._resolve_tk_hwnd(root)
@@ -137,6 +169,9 @@ class CaptureGuard:
 
     def _guard_loop(self) -> None:
         """Continuously re-apply capture exclusion."""
+        if user32 is None:
+            self._warn_stub("guard loop")
+            return
         while self._running:
             try:
                 # 1. Re-apply to explicitly tracked handles.
