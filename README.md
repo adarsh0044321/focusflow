@@ -65,7 +65,7 @@ Interactive view of FocusFlow's study environment and proctoring HUD:
 | Region Screen Capture & OCR | Socratic AI Tutor & Personas | Custom GGUF Model Manager |
 | :---: | :---: | :---: |
 | <img src="landing/public/icon.png" width="220" alt="Screen Capture OCR" /> | <img src="landing/public/icon.png" width="220" alt="AI Solver Personas" /> | <img src="landing/public/icon.png" width="220" alt="GGUF Selector" /> |
-| *High-fidelity character detection* | *4 tailored solving personas* | *Native Windows file dialog & RAM guide* |
+| *High-fidelity character detection* | *7 tailored solving personas* | *Native Windows file dialog & RAM guide* |
 
 | Safe Python/JS Code Sandbox | Academic Notes & Flashcards | Productivity & Focus Analytics |
 | :---: | :---: | :---: |
@@ -249,11 +249,15 @@ flowchart TD
   - **Qwen-2.5 1.5B (Low-Spec)**: Ultra-fast model recommended for **4GB–6GB RAM** (~900 MB).
   - **Llama-3 8B (High-Spec)**: Comprehensive reasoning model for **16GB+ RAM** (~4.7 GB).
 - **RAG Knowledge Base Context Injection**: Scans 53 subject reference texts in `knowledge_base/` covering high-school and university STEM topics (Kinematics, Calculus, Thermodynamics, Organic Chemistry, etc.). Features whole-word frequency matching and an English stop-word filter.
-- **4 Tailored Academic Solving Personas**:
+- **7 Tailored Academic Solving Personas** (plus a fully custom persona you can define yourself):
   - **Exam Solver**: Methodical, step-by-step numerical breakdown with explicit final answers.
   - **Socratic Tutor**: Concept-first guidance that asks leading questions without spoiling answers.
   - **Code Mentor**: Syntactically clean, time/space complexity analysis and formatted code blocks.
   - **Language & Literature Expert**: Grammatical breakdowns, linguistic origins, and literary context.
+  - **JEE Physics Coach**: JEE-style shortcuts, chapter/formula recall, and common trap flags.
+  - **Competitive Programming Reviewer**: Constraint-aware approach critique, complexity, and edge cases.
+  - **Flashcard Generator**: Atomic one-concept-per-card Q&A flashcards for active recall.
+  - **Custom Persona**: Your own system prompt, saved as `custom_persona_prompt` in settings.
 - **Cloud Failover & API Key Rotation**: Rotates through a pool of configured OpenAI API keys with exponential backoff and automatic fallback if the local model is busy or loading.
 
 ---

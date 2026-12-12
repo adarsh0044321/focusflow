@@ -64,6 +64,8 @@ DEFAULTS: dict[str, Any] = {
     "online_temperature": 0.2,
     # Answer
     "answer_mode": "concise",           # "concise" or "detailed"
+    "ai_persona": "solver",             # persona key, see ai_engine.PERSONA_LABELS
+    "custom_persona_prompt": "",        # user prompt used when ai_persona == "custom"
     "auto_copy_answer": False,
     # UI
     "first_run": True,

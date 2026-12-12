@@ -261,7 +261,11 @@ class ControlPanel(tk.Toplevel):
             "General Solver": "solver",
             "Socratic Tutor": "tutor",
             "Code Expert": "code",
-            "Language & Translation": "lang"
+            "Language & Translation": "lang",
+            "JEE Physics Coach": "jee_physics",
+            "Competitive Programming Reviewer": "cp_reviewer",
+            "Flashcard Generator": "flashcard_generator",
+            "Custom Persona": "custom"
         }
         self._reverse_persona_map = {v: k for k, v in self._persona_map.items()}
 

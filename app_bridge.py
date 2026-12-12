@@ -159,7 +159,35 @@ class FocusFlowAPI:
                     "Create a structured, calendar-ready study and revision schedule for the topic or exam listed below. "
                     "Identify key sub-topics, recommended daily time blocks, and a quick revision checklist.\n\n"
                     "Topic/Exam: {query}"
+                ),
+                "jee_physics_coach": (
+                    "You are a JEE Physics Coach. Solve the JEE Main/Advanced style physics problem below: "
+                    "name the chapter and core concept, state the formula with units, show a shortcut where one exists, "
+                    "flag sign/dimension/limiting-case traps, and give the final answer clearly at the end.\n\n"
+                    "Problem:\n{query}"
+                ),
+                "cp_reviewer": (
+                    "You are a Competitive Programming Reviewer. Review the problem or code below: "
+                    "restate the constraints, critique the approach, state time/space complexity, "
+                    "call out edge cases and TLE/MLE pitfalls, and give optimized code when needed.\n\n"
+                    "Problem/Code:\n{query}"
+                ),
+                "flashcard_generator": (
+                    "You are a Flashcard Generator. Synthesize the following text into 5 atomic, high-yield "
+                    "study flashcards (one concept per card). Format each flashcard as:\n"
+                    "Q: [Question]\nA: [Answer]\n\n"
+                    "Text:\n{query}"
                 )
+            }
+
+            # Persona presets: these dashboard tools also select the matching
+            # ai_engine persona for the request. Other tools keep the persona
+            # configured in settings (ai_persona).
+            persona_presets = {
+                "jee_physics_coach": "jee_physics",
+                "cp_reviewer": "cp_reviewer",
+                "flashcard_generator": "flashcard_generator",
+                "flashcards": "flashcard_generator",
             }
             
             # Retrieve correct template or default
@@ -173,7 +201,9 @@ class FocusFlowAPI:
             threading.Thread(target=self._app.ai.start, daemon=True).start()
 
             # Send to unified AI engine
-            result = self._app.ai.solve_manual(formatted_prompt)
+            result = self._app.ai.solve_manual(
+                formatted_prompt, persona=persona_presets.get(tool)
+            )
             response = result.get("answer", "")
             return response
         except Exception as e:
